@@ -38,3 +38,13 @@ flowchart TD
 * Risk: Custom WAL corruption. Rollback: Snapshot replays.
 * Risk: Custom Raft split-brain. Rollback: Swap to Ratis.
 * Risk: `StructuredTaskScope` limiting DAG shapes. Rollback: Refactor to explicit CompletableFuture graph.
+
+## 6. Memory Management Context
+**Problem:** Java Garbage Collector (GC) pauses freeze the JVM, fatal for high-throughput systems like Aegis.
+**Historical Solutions (Flawed):**
+- `sun.misc.Unsafe`: Raw C-style pointer arithmetic. Dangerous (segfaults JVM) and locked down.
+- `java.nio.DirectByteBuffer`: Non-deterministic deallocation tied to the GC.
+**Modern Solution:** `java.lang.foreign.Arena` (Project Panama).
+- Carves raw OS RAM. The Java GC is blind to it, resulting in zero GC pauses.
+- SBE messages are written directly into this block (zero-copy).
+- `arena.close()` instantly and deterministically frees the memory. Provides C++ level manual memory control inside Java.
