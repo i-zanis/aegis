@@ -1,5 +1,6 @@
 plugins {
     id("java")
+    id("com.google.protobuf") version "0.9.4"
 }
 
 group = "org.aegis"
@@ -11,14 +12,33 @@ java {
     }
 }
 
-sourceSets {
-    main {
-        java {
-            srcDir("build/generated-src/sbe/java")
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:3.25.3"
+    }
+    plugins {
+        create("grpc") {
+            artifact = "io.grpc:protoc-gen-grpc-java:1.64.0"
+        }
+    }
+    generateProtoTasks {
+        ofSourceSet("main").forEach {
+            it.plugins {
+                create("grpc") {}
+            }
         }
     }
 }
 
+sourceSets {
+    main {
+        java {
+            srcDir("build/generated-src/sbe/java")
+            srcDir("build/generated/source/proto/main/java")
+            srcDir("build/generated/source/proto/main/grpc")
+        }
+    }
+}
 tasks.withType<JavaCompile> {
     options.compilerArgs.add("--enable-preview")
 }
@@ -42,6 +62,7 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    compileOnly("org.apache.tomcat:annotations-api:6.0.53")
 }
 
 val generateSbe = tasks.register<JavaExec>("generateSbe") {
