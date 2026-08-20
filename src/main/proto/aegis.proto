@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package org.aegis.rpc;
+
+option java_package = "org.aegis.rpc";
+option java_multiple_files = true;
+
+// Wrap SBE binary data for zero-copy over gRPC
+message SbeMessage {
+  bytes payload = 1;
+}
+
+// Raft Consensus Service
+service AegisRaft {
+  rpc AppendEntries (SbeMessage) returns (SbeMessage);
+  rpc RequestVote (SbeMessage) returns (SbeMessage);
+}
+
+// External Client Submission Service
+service AegisClientApi {
+  rpc SubmitDag (SbeMessage) returns (SbeMessage);
+}
