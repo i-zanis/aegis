@@ -39,14 +39,28 @@ public class AppendOnlyLog implements AutoCloseable {
         int recordLength = payload.length;
         long offset = writeOffset.getAndAdd(recordLength + Integer.BYTES);
 
-        // Write length header
-        mappedSegment.set(JAVA_INT, offset, recordLength);
+        // Write length header allowing unaligned memory access
+        mappedSegment.set(JAVA_INT.withByteAlignment(1), offset, recordLength);
 
         // Write payload
         MemorySegment payloadSegment = MemorySegment.ofArray(payload);
         MemorySegment.copy(payloadSegment, 0, mappedSegment, offset + Integer.BYTES, recordLength);
 
         return offset;
+    }
+
+    /**
+     * Reads a payload at a specific offset.
+     *
+     * @param offset The absolute offset returned by append().
+     * @return The binary payload.
+     */
+    public byte[] readAt(long offset) {
+        int recordLength = mappedSegment.get(JAVA_INT.withByteAlignment(1), offset);
+        byte[] payload = new byte[recordLength];
+        MemorySegment payloadSegment = MemorySegment.ofArray(payload);
+        MemorySegment.copy(mappedSegment, offset + Integer.BYTES, payloadSegment, 0, recordLength);
+        return payload;
     }
 
     @Override
