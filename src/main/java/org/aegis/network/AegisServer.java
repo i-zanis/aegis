@@ -5,13 +5,15 @@ import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import org.aegis.raft.RaftNode;
 
 public class AegisServer {
     private final Server server;
 
-    public AegisServer(int port) {
-        this.server = NettyServerBuilder.forAddress(new InetSocketAddress(port))
-                // Services will be added here
+    public AegisServer(int port, RaftNode node) {
+        server = NettyServerBuilder.forAddress(new InetSocketAddress(port))
+                .addService(new AegisRaftService(node))
+                .addService(new AegisClientApiService(node))
                 .build();
     }
 
