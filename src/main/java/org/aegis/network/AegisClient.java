@@ -11,11 +11,11 @@ public class AegisClient {
     private final AegisClientApiGrpc.AegisClientApiBlockingStub clientStub;
 
     public AegisClient(String host, int port) {
-        this.channel = NettyChannelBuilder.forAddress(host, port)
+        channel = NettyChannelBuilder.forAddress(host, port)
                 .usePlaintext() // No TLS for internal cluster
                 .build();
-        this.raftStub = AegisRaftGrpc.newBlockingStub(channel);
-        this.clientStub = AegisClientApiGrpc.newBlockingStub(channel);
+        raftStub = AegisRaftGrpc.newBlockingStub(channel);
+        clientStub = AegisClientApiGrpc.newBlockingStub(channel);
     }
 
     public void shutdown() {
