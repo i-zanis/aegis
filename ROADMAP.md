@@ -3,11 +3,11 @@
 ## Phase 1: Serialization & Transport
 **Goal:** Define zero-copy binary protocol and network boundaries.
 - [x] Define SBE (Simple Binary Encoding) schemas for Raft RPCs and DAG payloads.
-- [ ] Scaffold gRPC Netty server/clients.
+- [x] Scaffold gRPC Netty server/clients.
 
 ## Phase 2: Storage Engine (WAL)
 **Goal:** Zero-copy durable persistence.
-- [ ] Implement `MemorySegment` WAL.
+- [x] Implement `MemorySegment` WAL.
 - [ ] Add log segment rotation.
 - [ ] Implement crash recovery reader mapping SBE structs.
 
