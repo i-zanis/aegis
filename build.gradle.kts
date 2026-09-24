@@ -61,6 +61,7 @@ dependencies {
     implementation("com.lmax:disruptor:4.0.0")
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.assertj:assertj-core:3.27.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     compileOnly("org.apache.tomcat:annotations-api:6.0.53")
 }
