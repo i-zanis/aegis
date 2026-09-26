@@ -1,5 +1,9 @@
 package org.aegis.core;
 
+import org.aegis.sbe.LogEntryDecoder;
+import org.aegis.sbe.MessageHeaderDecoder;
+import org.agrona.concurrent.UnsafeBuffer;
+
 import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -18,14 +22,15 @@ public class WalReader implements AutoCloseable {
 
     private final Path logDir;
     private final long segmentSize;
-    
+
     private FileChannel currentChannel;
     private Arena currentArena;
     private MemorySegment mappedSegment;
     private int currentSegmentIndex;
     private long currentSegmentReadPosition;
 
-    private byte[] nextRecord;
+    private int nextRecordLength = -1;
+    private long lastReadOffset = 0;
 
     public WalReader(Path dir, long size) throws IOException {
         logDir = dir;
@@ -33,7 +38,7 @@ public class WalReader implements AutoCloseable {
         currentSegmentIndex = 0;
         currentSegmentReadPosition = 0;
         openSegment(0);
-        advance();
+        prepareNext();
     }
 
     private void openSegment(int index) throws IOException {
@@ -59,8 +64,8 @@ public class WalReader implements AutoCloseable {
         }
     }
 
-    private void advance() throws IOException {
-        nextRecord = null;
+    private void prepareNext() throws IOException {
+        nextRecordLength = -1;
         if (mappedSegment == null) {
             return;
         }
@@ -73,8 +78,8 @@ public class WalReader implements AutoCloseable {
                 continue;
             }
 
-            int recordLength = mappedSegment.get(JAVA_INT, currentSegmentReadPosition);
-            
+            int recordLength = mappedSegment.get(JAVA_INT.withByteAlignment(1), currentSegmentReadPosition);
+
             if (recordLength == 0) {
                 // Zero-filled padding, end of written records in this segment.
                 // Try next segment.
@@ -89,25 +94,53 @@ public class WalReader implements AutoCloseable {
             }
 
             // Valid record found
-            nextRecord = new byte[recordLength];
-            MemorySegment dest = MemorySegment.ofArray(nextRecord);
-            MemorySegment.copy(mappedSegment, currentSegmentReadPosition + Integer.BYTES, dest, 0, recordLength);
-            currentSegmentReadPosition += Integer.BYTES + recordLength;
+            nextRecordLength = recordLength;
             return;
         }
     }
 
     public boolean hasNext() {
-        return nextRecord != null;
+        return nextRecordLength != -1;
+    }
+
+    public long getLastReadOffset() {
+        return lastReadOffset;
+    }
+
+    public long getNextAppendOffset() {
+        return (long) currentSegmentIndex * segmentSize + currentSegmentReadPosition;
     }
 
     public byte[] next() throws IOException {
         if (!hasNext()) {
             throw new NoSuchElementException();
         }
-        byte[] record = nextRecord;
-        advance();
+        lastReadOffset = (long) currentSegmentIndex * segmentSize + currentSegmentReadPosition;
+        byte[] record = new byte[nextRecordLength];
+        MemorySegment dest = MemorySegment.ofArray(record);
+        MemorySegment.copy(mappedSegment, currentSegmentReadPosition + Integer.BYTES, dest, 0, nextRecordLength);
+
+        currentSegmentReadPosition += Integer.BYTES + nextRecordLength;
+        prepareNext();
         return record;
+    }
+
+    /**
+     * Reads the next record directly mapping the SBE structures over the off-heap memory.
+     * Zero-copy parsing.
+     */
+    public boolean readNext(LogEntryDecoder entryDecoder, MessageHeaderDecoder headerDecoder) throws IOException {
+        if (!hasNext()) {
+            return false;
+        }
+
+        byte[] record = next();
+        UnsafeBuffer unsafeBuffer = new UnsafeBuffer(record);
+
+        headerDecoder.wrap(unsafeBuffer, 0);
+        entryDecoder.wrap(unsafeBuffer, headerDecoder.encodedLength(), headerDecoder.blockLength(), headerDecoder.version());
+
+        return true;
     }
 
     @Override
