@@ -8,20 +8,20 @@
 ## Phase 2: Storage Engine (WAL)
 **Goal:** Zero-copy durable persistence.
 - [x] Implement `MemorySegment` WAL.
-- [ ] Add log segment rotation.
-- [ ] Implement crash recovery reader mapping SBE structs.
+- [x] Add log segment rotation.
+- [x] Implement crash recovery reader mapping SBE structs.
 
 ## Phase 3: Leader Election (Custom Raft)
 **Goal:** Cluster leadership.
-- [ ] Implement randomized timeouts.
-- [ ] Handle `RequestVote` RPCs.
-- [ ] Transition states (Follower -> Candidate -> Leader).
+- [x] Implement randomized timeouts.
+- [x] Handle `RequestVote` RPCs.
+- [x] Transition states (Follower -> Candidate -> Leader).
 
 ## Phase 4: Log Replication (Custom Raft)
 **Goal:** Replicate state consistently.
-- [ ] Implement `AppendEntries` RPC.
-- [ ] Handle log inconsistencies.
-- [ ] Advance commit index safely.
+- [x] Implement `AppendEntries` RPC.
+- [x] Handle log inconsistencies.
+- [x] Advance commit index safely.
 
 ## Phase 5: Cluster Membership
 **Goal:** Dynamic topology.
@@ -35,15 +35,15 @@
 
 ## Phase 7: Dispatch Pipeline
 **Goal:** High-throughput state application.
-- [ ] Wire gRPC receiver to WAL.
-- [ ] Publish committed offsets to LMAX Disruptor.
-- [ ] Pin consumer thread.
+- [x] Wire gRPC receiver to WAL.
+- [x] Publish committed offsets to LMAX Disruptor.
+- [x] Pin consumer thread.
 
 ## Phase 8: DAG Scheduler & Idempotency
 **Goal:** Execute dependency graphs safely.
-- [ ] Store Idempotency Keys in WAL state machine.
-- [ ] Parse DAG topologies.
-- [ ] Dispatch execution layers via `StructuredTaskScope.fork()`.
+- [x] Store Idempotency Keys in WAL state machine.
+- [x] Parse DAG topologies.
+- [x] Dispatch execution layers via `StructuredTaskScope.fork()`.
 
 ## Phase 9: Client API
 **Goal:** External submission.
