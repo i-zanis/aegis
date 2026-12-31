@@ -21,17 +21,17 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
     private final AppendEntriesResponseEncoder appendEntriesEncoder = new AppendEntriesResponseEncoder();
 
     public AegisRaftService(RaftNode raftNode) {
-        node = raftNode;
+        this.node = raftNode;
     }
 
     @Override
     public void requestVote(SbeMessage request, StreamObserver<SbeMessage> responseObserver) {
         byte[] payload = request.getPayload().toByteArray();
         UnsafeBuffer buffer = new UnsafeBuffer(payload);
-        
+
         headerDecoder.wrap(buffer, 0);
         int templateId = headerDecoder.templateId();
-        
+
         if (templateId != RequestVoteRequestDecoder.TEMPLATE_ID) {
             responseObserver.onError(new IllegalArgumentException("Expected RequestVoteRequest"));
             return;
@@ -46,28 +46,14 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
 
         long term = requestVoteDecoder.term();
         long candidateId = requestVoteDecoder.candidateId();
-        // Ignoring log index for now
+        long lastLogIndex = requestVoteDecoder.lastLogIndex();
+        long lastLogTerm = requestVoteDecoder.lastLogTerm();
 
-        boolean voteGranted = false;
-        
-        synchronized (node) {
-            if (term > node.getCurrentTerm()) {
-                node.stepDown(term);
-            }
-            
-            if (term == node.getCurrentTerm()) {
-                int votedFor = node.getVotedFor();
-                if (votedFor == -1 || votedFor == candidateId) {
-                    node.voteFor((int) candidateId);
-                    voteGranted = true;
-                }
-            }
-        }
+        boolean voteGranted = node.handleRequestVote(term, (int) candidateId, lastLogIndex, lastLogTerm);
 
-        // Encode Response
         ByteBuffer outBuffer = ByteBuffer.allocateDirect(128);
         UnsafeBuffer outUnsafeBuffer = new UnsafeBuffer(outBuffer);
-        
+
         requestVoteEncoder.wrapAndApplyHeader(outUnsafeBuffer, 0, headerEncoder)
                 .term(node.getCurrentTerm())
                 .voteGranted((short) (voteGranted ? 1 : 0));
@@ -78,7 +64,7 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
         SbeMessage response = SbeMessage.newBuilder()
                 .setPayload(ByteString.copyFrom(outBytes))
                 .build();
-                
+
         responseObserver.onNext(response);
         responseObserver.onCompleted();
     }
@@ -87,10 +73,10 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
     public void appendEntries(SbeMessage request, StreamObserver<SbeMessage> responseObserver) {
         byte[] payload = request.getPayload().toByteArray();
         UnsafeBuffer buffer = new UnsafeBuffer(payload);
-        
+
         headerDecoder.wrap(buffer, 0);
         int templateId = headerDecoder.templateId();
-        
+
         if (templateId != AppendEntriesRequestDecoder.TEMPLATE_ID) {
             responseObserver.onError(new IllegalArgumentException("Expected AppendEntriesRequest"));
             return;
@@ -105,27 +91,22 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
 
         long term = appendEntriesDecoder.term();
         long leaderId = appendEntriesDecoder.leaderId();
-        
-        boolean success = false;
-        
-        synchronized (node) {
-            if (term >= node.getCurrentTerm()) {
-                if (term > node.getCurrentTerm()) {
-                    node.stepDown(term);
-                }
-                node.resetHeartbeat();
-                success = true;
-            }
-        }
+        long prevLogIndex = appendEntriesDecoder.prevLogIndex();
+        long prevLogTerm = appendEntriesDecoder.prevLogTerm();
+        long leaderCommit = appendEntriesDecoder.leaderCommit();
+        AppendEntriesRequestDecoder.EntriesDecoder entries = appendEntriesDecoder.entries();
 
-        // Encode Response
+        RaftNode.AppendResult result = node.handleAppendEntries(
+                term, (int) leaderId, prevLogIndex, prevLogTerm, leaderCommit, entries
+        );
+
         ByteBuffer outBuffer = ByteBuffer.allocateDirect(128);
         UnsafeBuffer outUnsafeBuffer = new UnsafeBuffer(outBuffer);
-        
+
         appendEntriesEncoder.wrapAndApplyHeader(outUnsafeBuffer, 0, headerEncoder)
                 .term(node.getCurrentTerm())
-                .success((short) (success ? 1 : 0))
-                .matchIndex(0); // placeholder
+                .success((short) (result.success() ? 1 : 0))
+                .matchIndex(result.matchIndex());
 
         byte[] outBytes = new byte[headerEncoder.encodedLength() + appendEntriesEncoder.encodedLength()];
         outUnsafeBuffer.getBytes(0, outBytes);
@@ -133,7 +114,7 @@ public class AegisRaftService extends AegisRaftGrpc.AegisRaftImplBase {
         SbeMessage response = SbeMessage.newBuilder()
                 .setPayload(ByteString.copyFrom(outBytes))
                 .build();
-                
+
         responseObserver.onNext(response);
         responseObserver.onCompleted();
     }
